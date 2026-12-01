@@ -141,9 +141,11 @@ public class IntakeController {
         var names = users.namesById(
                 found.getContent().stream().map(VehicleIntake::getUploadedBy).toList());
         var notes = intake.notesFor(found.getContent().stream().map(VehicleIntake::getId).toList());
+        var onVehicles = intake.onVehicles(found.getContent());
         return PageResponse.of(found,
                 i -> IntakeDtos.Summary.from(i, names.get(i.getUploadedBy()),
-                        notes.getOrDefault(i.getId(), List.of())));
+                        notes.getOrDefault(i.getId(), List.of()),
+                        onVehicles.getOrDefault(i.getId(), List.of())));
     }
 
     /** Tab badges. Takes the list's filters, so a badge counts what its tab would show. */
@@ -177,9 +179,9 @@ public class IntakeController {
     @GetMapping("/{id}")
     public IntakeDtos.Detail get(@PathVariable long id) {
         VehicleIntake row = intake.get(id);
-        return IntakeDtos.Detail.from(row, row.getUploadedBy() == null ? null
-                : users.namesById(List.of(row.getUploadedBy())).get(row.getUploadedBy()),
-                intake.notesOf(id));
+        return new IntakeDtos.Detail(summary(row, row.getUploadedBy() == null ? null
+                : users.namesById(List.of(row.getUploadedBy())).get(row.getUploadedBy())),
+                row.getOcrRaw());
     }
 
     @Operation(summary = "One uploaded photo",
@@ -256,7 +258,7 @@ public class IntakeController {
                 request.bodyTypeId(), request.capacityId(), request.places(),
                 request.companyMobile(), request.noOfAxles(), request.noOfWheels(),
                 request.lengthFt(), request.verified(), request.callPending(), request.notes());
-        return IntakeDtos.Summary.from(saved, null, intake.notesOf(id));
+        return summary(saved, null);
     }
 
     @Operation(summary = "Delete an intake (soft delete)",
@@ -288,6 +290,12 @@ public class IntakeController {
                     + "will be picked up on the next poll.")
     @PostMapping("/{id}/retry")
     public IntakeDtos.Summary retry(@PathVariable long id) {
-        return IntakeDtos.Summary.from(intake.retry(id));
+        return summary(intake.retry(id), null);
+    }
+
+    /** One row as the desk sees it, with its remarks and the vehicles its numbers are on. */
+    private IntakeDtos.Summary summary(VehicleIntake row, String uploadedByName) {
+        return IntakeDtos.Summary.from(row, uploadedByName, intake.notesOf(row.getId()),
+                intake.onVehicles(List.of(row)).getOrDefault(row.getId(), List.of()));
     }
 }

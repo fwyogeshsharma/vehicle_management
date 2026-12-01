@@ -31,9 +31,12 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Photos from the field: taking them in, and turning what comes back into vehicles.
@@ -674,6 +677,46 @@ public class IntakeService {
         return new Lookup(company == null ? null
                 : new KnownCompany(company.getId(), company.getName(), company.getMobile()),
                 people);
+    }
+
+    /**
+     * The vehicles already carrying each waiting row's numbers, keyed by intake id. A row that
+     * has left the queue is skipped: a completed one's numbers are on the vehicle it became.
+     *
+     * <p>Every number the worklist shows is looked up -- the resolved ones, the company's and the
+     * one the uploader typed -- in one query for the whole page. Advisory: nothing is refused on
+     * the strength of it.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<VehicleRepository.NumberMatch>> onVehicles(
+            Collection<VehicleIntake> rows) {
+        Map<Long, List<String>> numbers = new LinkedHashMap<>();
+        for (VehicleIntake row : rows) {
+            if (row.getReviewStatus() != ReviewStatus.PENDING) {
+                continue;
+            }
+            List<String> own = Stream.concat(row.mobiles().stream(),
+                            Stream.of(row.companyMobile(), row.getReportedMobile()))
+                    .map(IntakeService::tidyMobile)
+                    .filter(m -> m.length() == 10)
+                    .distinct()
+                    .toList();
+            if (!own.isEmpty()) {
+                numbers.put(row.getId(), own);
+            }
+        }
+        if (numbers.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<VehicleRepository.NumberMatch>> found = vehicles
+                .findByNumbers(numbers.values().stream().flatMap(List::stream).distinct().toList())
+                .stream()
+                .collect(Collectors.groupingBy(VehicleRepository.NumberMatch::getMobile));
+        Map<Long, List<VehicleRepository.NumberMatch>> byRow = new LinkedHashMap<>();
+        numbers.forEach((id, own) -> byRow.put(id, own.stream()
+                .flatMap(m -> found.getOrDefault(m, List.of()).stream())
+                .toList()));
+        return byRow;
     }
 
     public record KnownCompany(Long id, String name, String mobile) {

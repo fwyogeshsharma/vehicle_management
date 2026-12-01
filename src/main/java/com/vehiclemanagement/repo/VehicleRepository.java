@@ -274,6 +274,58 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
         String getSummary();
     }
 
+    /**
+     * Every vehicle each of these numbers is on: as a driver's or owner's main or other number,
+     * or as the owning company's. Retired vehicles are included, because the register lists them.
+     *
+     * <p>One row per number and vehicle. An owner-driver is on their truck twice over, and the
+     * driver is the answer kept.
+     */
+    @Query(value = """
+            WITH people AS (
+                SELECT id, name, mobile AS number FROM users WHERE mobile IN (:mobiles)
+                UNION ALL
+                SELECT id, name, alt_mobile FROM users WHERE alt_mobile IN (:mobiles)
+            ), found AS (
+                SELECT p.number, vu.vehicle_id, p.name, 'DRIVER' AS role, 1 AS priority
+                  FROM people p JOIN vehicle_x_user vu ON vu.user_id = p.id
+                UNION ALL
+                SELECT p.number, o.id, p.name, 'OWNER', 2
+                  FROM people p JOIN vehicles o ON o.owner_user_id = p.id
+                UNION ALL
+                SELECT c.mobile, f.id, c.name, 'COMPANY', 3
+                  FROM companies c JOIN vehicles f ON f.owner_company_id = c.id
+                 WHERE c.mobile IN (:mobiles)
+            )
+            SELECT DISTINCT ON (n.number, v.id)
+                   n.number              AS mobile,
+                   v.id                  AS vehicleId,
+                   v.registration_number AS registrationNumber,
+                   v.is_active           AS active,
+                   n.name                AS name,
+                   n.role                AS role
+              FROM found n JOIN vehicles v ON v.id = n.vehicle_id
+             ORDER BY n.number, v.id, n.priority
+            """, nativeQuery = true)
+    List<NumberMatch> findByNumbers(@Param("mobiles") java.util.Collection<String> mobiles);
+
+    /** Projection for {@link #findByNumbers}. The registration number may be null. */
+    interface NumberMatch {
+        String getMobile();
+
+        Long getVehicleId();
+
+        String getRegistrationNumber();
+
+        Boolean getActive();
+
+        /** The driver's, owner's or company's name. */
+        String getName();
+
+        /** DRIVER, OWNER or COMPANY -- whose number it is on that vehicle. */
+        String getRole();
+    }
+
     /** Projection for {@link #contactsFor}. Every field but the id may be null. */
     interface Contact {
         Long getVehicleId();
