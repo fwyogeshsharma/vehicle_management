@@ -15,6 +15,7 @@ import com.vehiclemanagement.repo.IntakeNoteRepository;
 import com.vehiclemanagement.repo.CapacityRepository;
 import com.vehiclemanagement.domain.Capacity;
 import com.vehiclemanagement.repo.CompanyRepository;
+import com.vehiclemanagement.repo.TransporterRepository;
 import com.vehiclemanagement.repo.UserRepository;
 import com.vehiclemanagement.repo.VehicleIntakeRepository;
 import com.vehiclemanagement.repo.VehicleRepository;
@@ -100,13 +101,15 @@ public class IntakeService {
     private final BodyTypeRepository bodyTypes;
     private final CapacityRepository capacities;
     private final IntakeNoteRepository noteLog;
+    // Read-only: the contacts whose numbers are marked on the worklist.
+    private final TransporterRepository transporters;
 
     public IntakeService(VehicleIntakeRepository intakes, VehicleRepository vehicles,
                          VehicleService vehicleService, ImageStore images,
                          VehicleManagementProperties properties,
                          CompanyRepository companies, UserRepository users,
                          BodyTypeRepository bodyTypes, CapacityRepository capacities,
-                         IntakeNoteRepository noteLog) {
+                         IntakeNoteRepository noteLog, TransporterRepository transporters) {
         this.intakes = intakes;
         this.vehicles = vehicles;
         this.vehicleService = vehicleService;
@@ -117,6 +120,7 @@ public class IntakeService {
         this.bodyTypes = bodyTypes;
         this.capacities = capacities;
         this.noteLog = noteLog;
+        this.transporters = transporters;
     }
 
     // ── the remarks log ─────────────────────────────────────────────────────────
@@ -666,17 +670,24 @@ public class IntakeService {
         }
 
         List<KnownPerson> people = new ArrayList<>();
+        List<String> typed = new ArrayList<>();
         for (String raw : mobiles == null ? List.<String>of() : mobiles) {
             String digits = raw == null ? "" : raw.replaceAll("[^0-9]", "");
             if (digits.length() != 10) {
                 continue;
             }
+            typed.add(digits);
             users.findByMobile(digits).ifPresent(u -> people.add(new KnownPerson(
                     digits, u.getId(), u.getName(), u.getUserType().name(), u.isActive())));
         }
+        List<KnownTransporter> marked = typed.isEmpty() ? List.of()
+                : transporters.findActiveByNumbers(typed).stream()
+                        .map(m -> new KnownTransporter(m.getMobile(), m.getTransporterId(),
+                                m.getName(), m.getFirmName()))
+                        .toList();
         return new Lookup(company == null ? null
                 : new KnownCompany(company.getId(), company.getName(), company.getMobile()),
-                people);
+                people, marked);
     }
 
     /**
@@ -695,12 +706,7 @@ public class IntakeService {
             if (row.getReviewStatus() != ReviewStatus.PENDING) {
                 continue;
             }
-            List<String> own = Stream.concat(row.mobiles().stream(),
-                            Stream.of(row.companyMobile(), row.getReportedMobile()))
-                    .map(IntakeService::tidyMobile)
-                    .filter(m -> m.length() == 10)
-                    .distinct()
-                    .toList();
+            List<String> own = numbersOf(row);
             if (!own.isEmpty()) {
                 numbers.put(row.getId(), own);
             }
@@ -719,13 +725,63 @@ public class IntakeService {
         return byRow;
     }
 
+    /**
+     * Every number the worklist shows for this row, as 10 digits: the resolved ones, the
+     * company's, and the one the uploader typed. A value that is not a 10-digit number is
+     * left out rather than guessed at.
+     */
+    private static List<String> numbersOf(VehicleIntake row) {
+        return Stream.concat(row.mobiles().stream(),
+                        Stream.of(row.companyMobile(), row.getReportedMobile()))
+                .map(IntakeService::tidyMobile)
+                .filter(m -> m.length() == 10)
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * The transporters each row's numbers belong to, keyed by intake id. Every row passed in is
+     * looked at, waiting or done: a transporter's number is still theirs once the entry became
+     * a vehicle. Retired transporters are not matched.
+     *
+     * <p>One query for the whole page, as {@link #onVehicles}. Advisory, like it.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<TransporterRepository.NumberMatch>> transportersFor(
+            Collection<VehicleIntake> rows) {
+        Map<Long, List<String>> numbers = new LinkedHashMap<>();
+        for (VehicleIntake row : rows) {
+            List<String> own = numbersOf(row);
+            if (!own.isEmpty()) {
+                numbers.put(row.getId(), own);
+            }
+        }
+        if (numbers.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<TransporterRepository.NumberMatch>> found = transporters
+                .findActiveByNumbers(
+                        numbers.values().stream().flatMap(List::stream).distinct().toList())
+                .stream()
+                .collect(Collectors.groupingBy(TransporterRepository.NumberMatch::getMobile));
+        Map<Long, List<TransporterRepository.NumberMatch>> byRow = new LinkedHashMap<>();
+        numbers.forEach((id, own) -> byRow.put(id, own.stream()
+                .flatMap(m -> found.getOrDefault(m, List.of()).stream())
+                .toList()));
+        return byRow;
+    }
+
     public record KnownCompany(Long id, String name, String mobile) {
     }
 
     public record KnownPerson(String mobile, Long id, String name, String type, boolean active) {
     }
 
-    public record Lookup(KnownCompany company, List<KnownPerson> people) {
+    public record KnownTransporter(String mobile, Long id, String name, String firmName) {
+    }
+
+    public record Lookup(KnownCompany company, List<KnownPerson> people,
+                         List<KnownTransporter> transporters) {
     }
 
     // ── the CSR's end ───────────────────────────────────────────────────────────

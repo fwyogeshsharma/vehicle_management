@@ -44,7 +44,7 @@ public abstract class DatabaseTest {
     protected void resetDomainData() {
         jdbc.execute("TRUNCATE vehicles, users, companies, user_x_company, vehicle_x_user, "
                 + "vehicle_x_location, company_x_location, vehicle_intake, "
-                + "lorry_receipts, consignors "
+                + "lorry_receipts, consignors, transporters "
                 + "RESTART IDENTITY CASCADE");
         // The LR counter is a row, not a sequence, so RESTART IDENTITY does not touch it and
         // every test would start numbering from wherever the previous one stopped.

@@ -46,8 +46,34 @@ final class FieldMessages {
     private FieldMessages() {
     }
 
+    /** The box a list entry belongs to: "mobiles[2]" is the third box, so "Mobile 3". */
+    private static final Pattern NUMBERED = Pattern.compile("(mobiles)\\[(\\d+)]");
+
+    /**
+     * The value at a path such as {@code mobiles[2]} or {@code places[0].price} in a request body,
+     * or null when there is none. Lets a message quote what was typed into one box of a list.
+     */
+    static com.fasterxml.jackson.databind.JsonNode dig(com.fasterxml.jackson.databind.JsonNode root,
+                                                        String path) {
+        com.fasterxml.jackson.databind.JsonNode at = root;
+        for (String step : path.split("\\.")) {
+            int open = step.indexOf('[');
+            at = at == null ? null : at.get(open < 0 ? step : step.substring(0, open));
+            while (at != null && open >= 0) {
+                int close = step.indexOf(']', open);
+                at = at.get(Integer.parseInt(step.substring(open + 1, close)));
+                open = step.indexOf('[', close);
+            }
+        }
+        return at;
+    }
+
     /** "driver_mobile" becomes "Driver mobile"; "places[0].price" becomes "Price (location 1)". */
     static String label(String field) {
+        java.util.regex.Matcher numbered = NUMBERED.matcher(field);
+        if (numbered.matches()) {
+            return "Mobile " + (Integer.parseInt(numbered.group(2)) + 1);
+        }
         int dot = field.lastIndexOf('.');
         if (dot >= 0) {
             String parent = field.substring(0, dot);

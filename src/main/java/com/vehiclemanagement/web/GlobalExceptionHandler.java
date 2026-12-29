@@ -209,7 +209,7 @@ public class GlobalExceptionHandler {
             return request.getParameter(field);
         }
         try {
-            JsonNode value = json.valueToTree(body).get(field);
+            JsonNode value = FieldMessages.dig(json.valueToTree(body), field);
             if (value == null || !value.isValueNode() || value.isNull()) {
                 return null;
             }

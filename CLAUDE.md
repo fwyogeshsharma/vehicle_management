@@ -162,6 +162,30 @@ services.
   migration, and it is what lets one key resolve against local disk here and a bucket in
   production. An unrecognised backend name fails startup rather than falling back to local disk.
 
+### Transporters
+
+`transporters` (changeset 035) is a phone book of transport contacts the desk already knows: a
+name, a firm, up to four numbers, an address and notes. **It is a table of its own, and nothing
+references it.** A transporter is not a `Company` (which owns vehicles) and not a `User`
+(who drives or owns them), so putting one in either would mean the ownership and employment rules
+had to ask which kind of row they held.
+
+- **Up to four numbers, one row each** in `transporter_numbers` (changeset 036, which replaced the
+  `mobile` and `alt_mobile` columns of 035). `position` is 1 to 4 and part of the key, so a fifth
+  cannot be stored; `UNIQUE (mobile)` means **a number belongs to one transporter**, in any place,
+  retired or not. `TransporterService` makes the same checks first only to say *which* number is
+  wrong and whose it already is. The numbers are replaced by delete-then-insert in native SQL, not
+  through the entity: Hibernate inserts before it deletes, so two numbers swapping places would
+  meet their own old rows.
+- **Retired, never deleted.** A retired transporter's numbers are no longer matched; restoring
+  brings them back.
+- **Intake marks a matching number.** `IntakeService.transportersFor` looks every number a row shows
+  (resolved, company's and the uploader's) up in one query per page and returns `transporters` on
+  the list, one row's detail, a save and Read again; the edit form's lookup names them too. Numbers
+  from the upload link and from the app both arrive as `reported_mobile`, so both are covered.
+  Unlike `on_vehicles` it applies to rows in any state: a transporter's number is theirs after the
+  entry became a vehicle.
+
 ### The rules the database enforces, and why they live there
 
 Read `src/main/resources/db/changelog/changes/001-init-schema.sql` before changing any of this. Each of these is

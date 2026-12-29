@@ -112,6 +112,13 @@ public final class ConstraintErrors {
                     "Enter a valid 10-digit Indian mobile number (starting with 6-9).", "mobile")),
             Map.entry("ck_companies_gstin", new Mapping(
                     "That does not look like a GSTIN, e.g. 27AAPFU0939F1ZV.", "gstin")),
+            Map.entry("uq_transporter_numbers_mobile", new Mapping(
+                    "A transporter is already registered on that number.", "mobiles")),
+            Map.entry("ck_transporter_numbers_mobile", new Mapping(
+                    "Enter a valid 10-digit Indian mobile number (starting with 6-9).",
+                    "mobiles")),
+            Map.entry("ck_transporter_numbers_position", new Mapping(
+                    "A transporter can have at most 4 numbers.", "mobiles")),
             Map.entry("ck_consignors_gstin", new Mapping(
                     "That does not look like a GSTIN, e.g. 27AAPFU0939F1ZV.", "gstin")));
 

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import com.vehiclemanagement.domain.ProcessingStatus;
 import com.vehiclemanagement.domain.ReviewStatus;
 import com.vehiclemanagement.domain.VehicleIntake;
+import com.vehiclemanagement.repo.TransporterRepository;
 import com.vehiclemanagement.repo.VehicleRepository;
 import jakarta.validation.constraints.NotBlank;
 
@@ -82,7 +83,12 @@ public final class IntakeDtos {
                            * worklist, one row's detail and a save, for a row still waiting;
                            * empty everywhere else.
                            */
-                          List<OnVehicle> onVehicles) {
+                          List<OnVehicle> onVehicles,
+                          /**
+                           * The transporters (active ones) who hold one of these numbers. Filled
+                           * wherever {@code onVehicles} is, for a row in any state.
+                           */
+                          List<TransporterMark> transporters) {
 
         public static Summary from(VehicleIntake i) {
             return from(i, null);
@@ -100,6 +106,13 @@ public final class IntakeDtos {
         public static Summary from(VehicleIntake i, String uploadedByName,
                                    List<com.vehiclemanagement.domain.IntakeNote> notes,
                                    List<VehicleRepository.NumberMatch> onVehicles) {
+            return from(i, uploadedByName, notes, onVehicles, List.of());
+        }
+
+        public static Summary from(VehicleIntake i, String uploadedByName,
+                                   List<com.vehiclemanagement.domain.IntakeNote> notes,
+                                   List<VehicleRepository.NumberMatch> onVehicles,
+                                   List<TransporterRepository.NumberMatch> transporters) {
             return new Summary(i.getId(),
                     i.getProcessingStatus(), i.getReviewStatus(), i.getImageKeys().size(),
                     i.getReportedPlate(), i.getReportedMobile(), i.getReportedCompany(),
@@ -120,7 +133,8 @@ public final class IntakeDtos {
                     i.getAttempts(), i.getProcessingError(),
                     i.getVehicleId(), i.getReviewedBy(), i.getReviewNote(),
                     i.getCapturedAt(), i.getCreatedAt(), i.getProcessedAt(),
-                    onVehicles.stream().map(OnVehicle::from).toList());
+                    onVehicles.stream().map(OnVehicle::from).toList(),
+                    transporters.stream().map(TransporterMark::from).toList());
         }
     }
 
@@ -133,6 +147,16 @@ public final class IntakeDtos {
         public static OnVehicle from(VehicleRepository.NumberMatch m) {
             return new OnVehicle(m.getMobile(), m.getVehicleId(), m.getRegistrationNumber(),
                     m.getActive(), m.getName(), m.getRole());
+        }
+    }
+
+    /** A transporter the desk knows, who holds one of this row's numbers. */
+    public record TransporterMark(String mobile, Long transporterId, String name,
+                                  String firmName) {
+
+        public static TransporterMark from(TransporterRepository.NumberMatch m) {
+            return new TransporterMark(m.getMobile(), m.getTransporterId(), m.getName(),
+                    m.getFirmName());
         }
     }
 

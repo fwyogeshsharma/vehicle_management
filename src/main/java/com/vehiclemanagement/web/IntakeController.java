@@ -142,10 +142,12 @@ public class IntakeController {
                 found.getContent().stream().map(VehicleIntake::getUploadedBy).toList());
         var notes = intake.notesFor(found.getContent().stream().map(VehicleIntake::getId).toList());
         var onVehicles = intake.onVehicles(found.getContent());
+        var transporters = intake.transportersFor(found.getContent());
         return PageResponse.of(found,
                 i -> IntakeDtos.Summary.from(i, names.get(i.getUploadedBy()),
                         notes.getOrDefault(i.getId(), List.of()),
-                        onVehicles.getOrDefault(i.getId(), List.of())));
+                        onVehicles.getOrDefault(i.getId(), List.of()),
+                        transporters.getOrDefault(i.getId(), List.of())));
     }
 
     /** Tab badges. Takes the list's filters, so a badge counts what its tab would show. */
@@ -241,7 +243,7 @@ public class IntakeController {
                         ? List.of()
                         : request.places().stream().map(VehicleDtos.Place::toRef).toList(),
                 request.verified(), request.notes());
-        return IntakeDtos.Summary.from(done, null, intake.notesOf(id));
+        return summary(done, null);
     }
 
     @Operation(summary = "Correct what the photo says",
@@ -293,9 +295,13 @@ public class IntakeController {
         return summary(intake.retry(id), null);
     }
 
-    /** One row as the desk sees it, with its remarks and the vehicles its numbers are on. */
+    /**
+     * One row as the desk sees it, with its remarks, the vehicles its numbers are on and the
+     * transporters who hold them.
+     */
     private IntakeDtos.Summary summary(VehicleIntake row, String uploadedByName) {
         return IntakeDtos.Summary.from(row, uploadedByName, intake.notesOf(row.getId()),
-                intake.onVehicles(List.of(row)).getOrDefault(row.getId(), List.of()));
+                intake.onVehicles(List.of(row)).getOrDefault(row.getId(), List.of()),
+                intake.transportersFor(List.of(row)).getOrDefault(row.getId(), List.of()));
     }
 }
